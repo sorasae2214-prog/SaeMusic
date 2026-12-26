@@ -34,8 +34,6 @@ class MainActivity : Activity() {
     private lateinit var lyrics: EditText
     private lateinit var lyricStyle: EditText
     private lateinit var lyricLanguage: Spinner
-    private lateinit var lyricProvider: Spinner
-    private lateinit var lyricModel: EditText
     private val apiBaseUrl = "https://sae-music-api.onrender.com"
     private fun deviceId(): String = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "sae-installation-unknown"
     private lateinit var musicStyle: EditText
@@ -241,34 +239,6 @@ class MainActivity : Activity() {
         card("هزینه","تولید موسیقی آنلاین نیازمند اعتبار fal.ai است؛ قیمت جاری را در حساب ارائه‌دهنده بررسی کن.")
         card("امنیت","کلیدهای Gemini و fal.ai روی سرور نگهداری می‌شوند و در برنامه یا گوشی وارد نمی‌شوند.")
         card("سهمیه","ترانه‌سرایی هوشمند: روزانه ۵ درخواست برای هر شناسه نصب. این محدودیت نسخه اولیه است.")
-    }
-
-    private fun lyricPrompt(subject:String, language:Int, style:String):String {
-        val lang = when(language) { 1 -> "Write in natural idiomatic English."; 2 -> "Write a natural bilingual Persian-English song with purposeful musical code-switching."; else -> "تمام ترانه را به فارسی معیار و طبیعی بنویس." }
-        return """You are a senior songwriter, topliner and lyric editor in a professional Iranian music studio.
-Create a complete original song about: $subject
-Language: $lang
-Style: $style
-Requirements: memorable title and emotional hook; [Intro], [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Pre-Chorus], [Chorus], [Bridge], [Final Chorus], [Outro]. Natural prosody and singable balanced lines, coherent emotional story, strong repeatable chorus, no clichés, filler or forced rhymes. Do not imitate any named artist or existing song. End with a compact [Production Brief] containing BPM, key suggestion, groove, vocal character and arrangement. Output only the finished song.""".trimIndent()
-    }
-
-    private fun gemini(key:String,model:String,prompt:String):String {
-        val url=URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key")
-        val body=JSONObject().put("contents",JSONArray().put(JSONObject().put("parts",JSONArray().put(JSONObject().put("text",prompt)))))
-            .put("generationConfig",JSONObject().put("temperature",0.85).put("maxOutputTokens",6000))
-        val json=jsonRequest(url,"POST",null,body.toString())
-        val parts=json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
-            ?: throw Exception(json.optJSONObject("error")?.optString("message") ?: "پاسخ Gemini خالی است")
-        return buildString { for(i in 0 until parts.length()) append(parts.optJSONObject(i)?.optString("text").orEmpty()) }.trim().ifBlank { throw Exception("پاسخ خالی بود") }
-    }
-
-    private fun openRouter(key:String,model:String,prompt:String):String {
-        val body=JSONObject().put("model",model).put("temperature",0.85).put("max_tokens",6000)
-            .put("messages",JSONArray().put(JSONObject().put("role","system").put("content","You are a world-class professional songwriter."))
-                .put(JSONObject().put("role","user").put("content",prompt)))
-        val json=jsonRequest(URL("https://openrouter.ai/api/v1/chat/completions"),"POST",key,body.toString())
-        return json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim()
-            ?.takeIf { it.isNotBlank() } ?: throw Exception(json.optJSONObject("error")?.optString("message") ?: "پاسخ OpenRouter خالی است")
     }
 
     private fun jsonRequest(url:URL,method:String,bearer:String?,body:String?):JSONObject {

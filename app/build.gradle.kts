@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.saemusic.app"
-    compileSdk = 35
+    // Compile against Android 12 APIs for maximum compatibility with the user's device.
+    compileSdk = 32
     defaultConfig {
         applicationId = "com.saemusic.app"
         minSdk = 23
-        // Keep target SDK compatible with Android 12 devices.
         targetSdk = 32
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.content.ContentValues
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -33,10 +34,8 @@ class MainActivity : Activity() {
     private lateinit var lyrics: EditText
     private lateinit var lyricStyle: EditText
     private lateinit var lyricLanguage: Spinner
-    private lateinit var lyricProvider: Spinner
-    private lateinit var lyricModel: EditText
-    private lateinit var lyricKey: EditText
-    private lateinit var musicKey: EditText
+    private val apiBaseUrl = "https://sae-music-api.onrender.com"
+    private fun deviceId(): String = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "sae-installation-unknown"
     private lateinit var musicStyle: EditText
     private lateinit var musicMood: Spinner
     private lateinit var styleTemplate: Spinner
@@ -89,7 +88,7 @@ class MainActivity : Activity() {
         card("۴. کتابخانه و خروجی", "پخش، ذخیره محلی و انتقال آهنگ به پوشه Music گوشی")
         body.addView(button("شروع ترانه‌سرایی", orange) { lyricsPage() })
         body.addView(button("ساخت آهنگ از متن ترانه", panel2) { musicPage() })
-        body.addView(label("برای تولید آنلاین آهنگ باید کلید API سرویس fal.ai و اعتبار کافی داشته باشی. هزینه هر تولید طبق تعرفه ارائه‌دهنده است.", muted))
+        body.addView(label("ترانه‌سرایی: روزانه ۵ درخواست هوشمند. تولید آهنگ آنلاین نیازمند اعتبار سرویس موسیقی است.", muted))
     }
 
     private fun lyricsPage() {
@@ -102,13 +101,7 @@ class MainActivity : Activity() {
         lyricStyle = edit("پاپ مدرن ایرانی، احساسی، سینمایی",2)
         lyricStyle.setText(prefs.getString("lyric_style","پاپ مدرن ایرانی، احساسی، سینمایی") ?: "")
         body.addView(label("سبک و حال‌وهوا")); body.addView(lyricStyle)
-        lyricProvider = spinner(listOf("Gemini","OpenRouter","پیش‌نویس آفلاین"),prefs.getInt("provider",0))
-        body.addView(label("موتور ترانه‌سرایی")); body.addView(lyricProvider)
-        lyricModel = edit("gemini-2.5-flash",1); lyricModel.setText(prefs.getString("lyric_model","gemini-2.5-flash"))
-        body.addView(label("نام مدل")); body.addView(lyricModel)
-        lyricKey = edit("کلید API Gemini یا OpenRouter",1).apply { inputType = 129 }
-        lyricKey.setText(prefs.getString("lyric_key",""))
-        body.addView(label("کلید API ترانه‌سرایی")); body.addView(lyricKey)
+        body.addView(label("موتور هوشمند ترانه‌سرایی از طریق سرور امن SAE MUSIC فعال می‌شود.", muted))
         body.addView(button("✦ تولید ترانه حرفه‌ای",orange) { generateLyrics() })
         lyrics = edit("متن ترانه قابل ویرایش…",12); lyrics.setText(prefs.getString("lyrics",""))
         body.addView(label("متن ترانه")); body.addView(lyrics)
@@ -118,21 +111,16 @@ class MainActivity : Activity() {
 
     private fun generateLyrics() {
         val subject = idea.text.toString().trim()
-        val key = lyricKey.text.toString().trim()
-        val p = lyricProvider.selectedItemPosition
         if (subject.isBlank()) { toast("ابتدا موضوع ترانه را بنویس"); return }
-        if (p != 2 && key.isBlank()) { toast("کلید API را وارد کن"); return }
-        val prompt = lyricPrompt(subject,lyricLanguage.selectedItemPosition,lyricStyle.text.toString())
-        val model = lyricModel.text.toString().trim().ifBlank { "gemini-2.5-flash" }
-        saveLyrics(); setBusy(true,"در حال نوشتن ترانه حرفه‌ای…")
+        saveLyrics(); setBusy(true,"در حال نوشتن ترانه حرفه‌ای از طریق سرور امن…")
         thread {
             try {
-                val result = when(p) {
-                    0 -> gemini(key,model,prompt)
-                    1 -> openRouter(key,model,prompt)
-                    else -> offline(subject,lyricLanguage.selectedItemPosition)
-                }
-                runOnUiThread { lyrics.setText(result); saveLyrics(); setBusy(false,"ترانه آماده شد؛ می‌توانی ویرایش کنی یا آهنگ بسازی.") }
+                val payload = JSONObject().put("subject",subject)
+                    .put("language", when(lyricLanguage.selectedItemPosition) { 1 -> "en"; 2 -> "both"; else -> "fa" })
+                    .put("style",lyricStyle.text.toString())
+                val response = jsonRequest(URL("$apiBaseUrl/v1/lyrics"),"POST",null,payload.toString())
+                val result = response.optString("lyrics").ifBlank { throw Exception("پاسخ ترانه خالی است") }
+                runOnUiThread { lyrics.setText(result); saveLyrics(); setBusy(false,"ترانه آماده شد • سهمیه باقی‌مانده امروز: ${response.optInt("remaining",-1)}") }
             } catch(e:Exception) { runOnUiThread { setBusy(false,"خطا: ${e.message}") } }
         }
     }
@@ -180,10 +168,7 @@ class MainActivity : Activity() {
         body.addView(label("جنس صدای خواننده")); body.addView(vocalGender)
         outputFormat = spinner(listOf("MP3","WAV","FLAC"),prefs.getInt("format",0))
         body.addView(label("فرمت خروجی")); body.addView(outputFormat)
-        musicKey = edit("کلید API سرویس fal.ai (FAL_KEY)",1).apply { inputType = 129 }
-        musicKey.setText(prefs.getString("fal_key",""))
-        body.addView(label("کلید API ساخت موسیقی")); body.addView(musicKey)
-        body.addView(label("Mureka v9 متن ترانه را با خواننده و موسیقی کامل اجرا می‌کند. هزینه تولید از اعتبار fal.ai کسر می‌شود.",muted))
+        body.addView(label("Mureka v9 متن ترانه را با خواننده و موسیقی کامل اجرا می‌کند. کلید سرویس روی سرور امن نگهداری می‌شود؛ هزینه تولید از اعتبار ارائه‌دهنده کسر می‌شود.",muted))
         body.addView(button("♫ ساخت آهنگ کامل",orange) { generateMusic() })
         trackLabel = label("هنوز آهنگی تولید نشده است.",muted); body.addView(trackLabel)
         body.addView(button("▶ پخش / توقف",panel2) { playback() })
@@ -193,10 +178,8 @@ class MainActivity : Activity() {
 
     private fun generateMusic() {
         val text = lyrics.text.toString().trim()
-        val key = musicKey.text.toString().trim()
         if (text.isBlank()) { toast("متن ترانه را وارد کن"); return }
         if (text.length > 5000) { toast("حداکثر طول ترانه ۵۰۰۰ نویسه است"); return }
-        if (key.isBlank()) { toast("کلید fal.ai لازم است"); return }
         saveLyrics(); saveMusic()
         val title = trackTitle.text.toString().ifBlank { "SAE_MUSIC" }
         val style = ("${styleTemplate.selectedItem}; حال‌وهوا: ${musicMood.selectedItem}; سرعت: ${selectedBpm} BPM; سازبندی: ${instruments.text}; " + musicStyle.text.toString()).trim().take(1024)
@@ -205,25 +188,23 @@ class MainActivity : Activity() {
         setBusy(true,"درخواست ساخت آهنگ ارسال شد…")
         thread {
             try {
-                val endpoint = "mureka/v9/generate/song"
-                val payload = JSONObject().put("lyrics",text).put("prompt",style).put("gender",gender)
-                    .put("num_outputs",1).put("output_format",format).put("enable_safety_checker",true)
-                val queued = jsonRequest(URL("https://queue.fal.run/$endpoint"),"POST",key,payload.toString())
-                val statusUrl = queued.optString("status_url")
-                val responseUrl = queued.optString("response_url")
-                if (queued.optString("request_id").isBlank() || statusUrl.isBlank() || responseUrl.isBlank()) throw Exception("پاسخ صف سرویس ناقص است")
+                val payload = JSONObject().put("lyrics",text).put("title",title).put("style",style)
+                    .put("gender",gender).put("output_format",format)
+                val queued = jsonRequest(URL("$apiBaseUrl/v1/music/start"),"POST",null,payload.toString())
+                val requestId = queued.optString("request_id")
+                if (requestId.isBlank()) throw Exception("شناسه درخواست ساخت موسیقی دریافت نشد")
                 var completed = false
                 for (i in 1..90) {
                     Thread.sleep(5000)
-                    val state = jsonRequest(URL(statusUrl),"GET",key,null)
+                    val state = jsonRequest(URL("$apiBaseUrl/v1/music/$requestId/status"),"GET",null,null)
                     val statusText = state.optString("status")
                     runOnUiThread { status.text = "در حال ساخت آهنگ… وضعیت $statusText • ${i*5} ثانیه" }
                     if (statusText == "COMPLETED") { completed = true; break }
                     if (statusText == "FAILED") throw Exception(state.optString("error","ساخت آهنگ ناموفق بود"))
                 }
                 if (!completed) throw Exception("زمان انتظار تمام شد؛ دوباره تلاش کن")
-                val result = jsonRequest(URL(responseUrl),"GET",key,null)
-                val audioUrl = result.optJSONObject("audio")?.optString("url").orEmpty()
+                val result = jsonRequest(URL("$apiBaseUrl/v1/music/$requestId/result"),"GET",null,null)
+                val audioUrl = result.optString("audio_url")
                 if (audioUrl.isBlank()) throw Exception("لینک فایل صوتی دریافت نشد")
                 val file = downloadAudio(audioUrl,title,format)
                 runOnUiThread {
@@ -256,44 +237,15 @@ class MainActivity : Activity() {
         card("ترانه‌سرایی","Gemini و OpenRouter برای تولید و بازنویسی متن ترانه استفاده می‌شوند.")
         card("ساخت آهنگ","Mureka v9 روی fal.ai متن ترانه را به آهنگ کامل با خواننده تبدیل می‌کند.")
         card("هزینه","تولید موسیقی آنلاین نیازمند اعتبار fal.ai است؛ قیمت جاری را در حساب ارائه‌دهنده بررسی کن.")
-        card("امنیت","کلیدها فقط در فضای خصوصی برنامه ذخیره می‌شوند. برای انتشار عمومی باید کلیدها پشت سرور واسط امن قرار بگیرند.")
-        body.addView(button("پاک کردن کلیدهای API از گوشی",panel2) {
-            prefs.edit().remove("lyric_key").remove("fal_key").apply(); toast("کلیدها پاک شدند")
-        })
-    }
-
-    private fun lyricPrompt(subject:String, language:Int, style:String):String {
-        val lang = when(language) { 1 -> "Write in natural idiomatic English."; 2 -> "Write a natural bilingual Persian-English song with purposeful musical code-switching."; else -> "تمام ترانه را به فارسی معیار و طبیعی بنویس." }
-        return """You are a senior songwriter, topliner and lyric editor in a professional Iranian music studio.
-Create a complete original song about: $subject
-Language: $lang
-Style: $style
-Requirements: memorable title and emotional hook; [Intro], [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Pre-Chorus], [Chorus], [Bridge], [Final Chorus], [Outro]. Natural prosody and singable balanced lines, coherent emotional story, strong repeatable chorus, no clichés, filler or forced rhymes. Do not imitate any named artist or existing song. End with a compact [Production Brief] containing BPM, key suggestion, groove, vocal character and arrangement. Output only the finished song.""".trimIndent()
-    }
-
-    private fun gemini(key:String,model:String,prompt:String):String {
-        val url=URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key")
-        val body=JSONObject().put("contents",JSONArray().put(JSONObject().put("parts",JSONArray().put(JSONObject().put("text",prompt)))))
-            .put("generationConfig",JSONObject().put("temperature",0.85).put("maxOutputTokens",6000))
-        val json=jsonRequest(url,"POST",null,body.toString())
-        val parts=json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
-            ?: throw Exception(json.optJSONObject("error")?.optString("message") ?: "پاسخ Gemini خالی است")
-        return buildString { for(i in 0 until parts.length()) append(parts.optJSONObject(i)?.optString("text").orEmpty()) }.trim().ifBlank { throw Exception("پاسخ خالی بود") }
-    }
-
-    private fun openRouter(key:String,model:String,prompt:String):String {
-        val body=JSONObject().put("model",model).put("temperature",0.85).put("max_tokens",6000)
-            .put("messages",JSONArray().put(JSONObject().put("role","system").put("content","You are a world-class professional songwriter."))
-                .put(JSONObject().put("role","user").put("content",prompt)))
-        val json=jsonRequest(URL("https://openrouter.ai/api/v1/chat/completions"),"POST",key,body.toString())
-        return json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")?.trim()
-            ?.takeIf { it.isNotBlank() } ?: throw Exception(json.optJSONObject("error")?.optString("message") ?: "پاسخ OpenRouter خالی است")
+        card("امنیت","کلیدهای Gemini و fal.ai روی سرور نگهداری می‌شوند و در برنامه یا گوشی وارد نمی‌شوند.")
+        card("سهمیه","ترانه‌سرایی هوشمند: روزانه ۵ درخواست برای هر شناسه نصب. این محدودیت نسخه اولیه است.")
     }
 
     private fun jsonRequest(url:URL,method:String,bearer:String?,body:String?):JSONObject {
         val c=(url.openConnection() as HttpURLConnection).apply {
             requestMethod=method; connectTimeout=30000; readTimeout=90000
             setRequestProperty("Accept","application/json")
+            setRequestProperty("X-Device-ID", deviceId())
             if(bearer!=null) setRequestProperty("Authorization","Key $bearer")
             if(body!=null) { doOutput=true; setRequestProperty("Content-Type","application/json; charset=utf-8") }
         }
@@ -353,13 +305,12 @@ Requirements: memorable title and emotional hook; [Intro], [Verse 1], [Pre-Choru
 
     private fun saveLyrics() {
         prefs.edit().putString("lyrics",lyrics.text.toString()).putString("idea",idea.text.toString())
-            .putString("lyric_style",lyricStyle.text.toString()).putString("lyric_model",lyricModel.text.toString())
-            .putString("lyric_key",lyricKey.text.toString()).putInt("provider",lyricProvider.selectedItemPosition)
+            .putString("lyric_style",lyricStyle.text.toString())
             .putInt("language",lyricLanguage.selectedItemPosition).apply()
     }
     private fun saveMusic() {
         prefs.edit().putString("track_title",trackTitle.text.toString()).putString("music_style",musicStyle.text.toString())
-            .putString("fal_key",musicKey.text.toString()).putInt("gender",vocalGender.selectedItemPosition)
+            .putInt("gender",vocalGender.selectedItemPosition)
             .putInt("format",outputFormat.selectedItemPosition).apply()
     }
     private fun saveTrack(file:File,title:String,id:String) {

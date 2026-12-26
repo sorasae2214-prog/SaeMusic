@@ -38,6 +38,10 @@ class MainActivity : Activity() {
     private lateinit var lyricKey: EditText
     private lateinit var musicKey: EditText
     private lateinit var musicStyle: EditText
+    private lateinit var musicMood: Spinner
+    private lateinit var styleTemplate: Spinner
+    private lateinit var instruments: EditText
+    private var selectedBpm = 112
     private lateinit var vocalGender: Spinner
     private lateinit var outputFormat: Spinner
     private lateinit var trackTitle: EditText
@@ -139,9 +143,39 @@ class MainActivity : Activity() {
         body.addView(label("نام پروژه")); body.addView(trackTitle)
         lyrics = edit("متن ترانه برای خوانندگی (حداکثر ۵۰۰۰ نویسه)",10); lyrics.setText(prefs.getString("lyrics",""))
         body.addView(label("متن ترانه")); body.addView(lyrics)
-        musicStyle = edit("Modern emotional Iranian pop, warm male baritone, piano, violin, deep electronic drums, polished stereo production",3)
-        musicStyle.setText(prefs.getString("music_style","Modern emotional Iranian pop, warm male baritone, piano, violin, deep electronic drums, polished stereo production"))
-        body.addView(label("سبک و تنظیم موسیقی")); body.addView(musicStyle)
+        val templates = listOf(
+            "پاپ مدرن ایرانی • Modern Iranian Pop",
+            "پاپ احساسی و عاشقانه • Emotional Pop",
+            "پاپ الکترونیک و دنس • Electro Dance Pop",
+            "بندری و جنوبی • Southern Bandari",
+            "رپ و هیپ‌هاپ • Rap / Hip-Hop",
+            "سنتی ایرانی • Persian Traditional",
+            "عربی خلیجی • Gulf Arabic",
+            "راک • Rock",
+            "موسیقی سینمایی • Cinematic"
+        )
+        styleTemplate = spinner(templates,0)
+        body.addView(label("انتخاب قالب و سبک موسیقی")); body.addView(styleTemplate)
+        musicMood = spinner(listOf("احساسی و غمگین","شاد و پرانرژی","عاشقانه و لطیف","حماسی و قدرتمند","آرام و مینیمال","تاریک و دراماتیک"),0)
+        body.addView(label("حال‌وهوای قطعه")); body.addView(musicMood)
+        val bpmLabel = label("سرعت آهنگ: 112 BPM",orange)
+        body.addView(bpmLabel)
+        val bpm = SeekBar(this).apply { max=120; progress=52 }
+        bpm.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar:SeekBar?, progress:Int, fromUser:Boolean) {
+                selectedBpm=60+progress
+                bpmLabel.text="سرعت آهنگ: $selectedBpm BPM"
+            }
+            override fun onStartTrackingTouch(seekBar:SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar:SeekBar?) {}
+        })
+        body.addView(bpm)
+        instruments = edit("سازبندی دلخواه: پیانو، ویولن، گیتار، درام الکترونیک…",2)
+        instruments.setText("پیانو، ویولن، بیس گرم، درام الکترونیک عمیق")
+        body.addView(label("سازبندی و تنظیم")); body.addView(instruments)
+        musicStyle = edit("توضیحات تکمیلی سبک و صدادهی",2)
+        musicStyle.setText(prefs.getString("music_style","صدای خواننده گرم و واضح، میکس استریو حرفه‌ای، ترجیع‌بند قدرتمند"))
+        body.addView(label("توضیحات تکمیلی تنظیم")); body.addView(musicStyle)
         vocalGender = spinner(listOf("صدای مرد","صدای زن"),prefs.getInt("gender",0))
         body.addView(label("جنس صدای خواننده")); body.addView(vocalGender)
         outputFormat = spinner(listOf("MP3","WAV","FLAC"),prefs.getInt("format",0))
@@ -165,7 +199,7 @@ class MainActivity : Activity() {
         if (key.isBlank()) { toast("کلید fal.ai لازم است"); return }
         saveLyrics(); saveMusic()
         val title = trackTitle.text.toString().ifBlank { "SAE_MUSIC" }
-        val style = musicStyle.text.toString().trim().take(1024)
+        val style = ("${styleTemplate.selectedItem}; حال‌وهوا: ${musicMood.selectedItem}; سرعت: ${selectedBpm} BPM; سازبندی: ${instruments.text}; " + musicStyle.text.toString()).trim().take(1024)
         val gender = if (vocalGender.selectedItemPosition == 0) "male" else "female"
         val format = listOf("mp3","wav","flac")[outputFormat.selectedItemPosition]
         setBusy(true,"درخواست ساخت آهنگ ارسال شد…")

@@ -72,6 +72,7 @@ def usage(x_device_id: Optional[str] = Header(default=None)):
 @app.post("/v1/lyrics")
 async def lyrics(req: LyricsRequest, x_device_id: Optional[str] = Header(default=None)):
     device = device_id(x_device_id)
+    used = consume_lyric(device)
     provider = os.getenv("LYRICS_PROVIDER", "gemini").lower()
     lang = {"fa":"تمام ترانه را به فارسی معیار و طبیعی بنویس.", "en":"Write in natural idiomatic English.", "both":"Write a natural bilingual Persian-English song."}.get(req.language, "تمام ترانه را به فارسی معیار و طبیعی بنویس.")
     prompt = f"You are a senior professional songwriter. Create a complete original song about: {req.subject}. Language: {lang} Style: {req.style}. Include [Intro], [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Bridge], [Final Chorus], [Outro]. Natural singable lines, memorable hook, coherent story. No imitation of named artists or existing songs. End with a short [Production Brief]. Output only the song."
@@ -98,7 +99,6 @@ async def lyrics(req: LyricsRequest, x_device_id: Optional[str] = Header(default
     else:
         result = "".join(p.get("text", "") for p in (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])).strip()
     if not result: raise HTTPException(502, "پاسخ خالی از سرویس ترانه‌سرایی")
-    used = consume_lyric(device)
     return {"lyrics": result, "used": used, "limit": 5, "remaining": 5-used}
 
 @app.post("/v1/music/start")
